@@ -22,7 +22,12 @@ import {
 } from "@/components/ui/select";
 import { toast } from "sonner";
 import { Plus, Pencil, Trash2, Star, AlertTriangle, Power } from "lucide-react";
-import { readPlanPriceMap, resolvePlanStripePriceId } from "@/lib/billing/plan-pricing";
+import {
+  formatPlanMoney,
+  readPlanPriceMap,
+  resolvePlanPriceCents,
+  resolvePlanStripePriceId,
+} from "@/lib/billing/plan-pricing";
 
 export const Route = createFileRoute("/master/planos")({ component: PlanosPage });
 
@@ -250,9 +255,37 @@ function PlanosPage() {
                 </div>
               </CardHeader>
               <CardContent className="space-y-3">
-                <div>
-                  <span className="text-2xl font-semibold">{brl(p.preco_cents)}</span>
-                  <span className="text-xs text-muted-foreground ml-1">/ {p.intervalo === "year" ? "ano" : "mês"}</span>
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                    <div>
+                      <span className="text-2xl font-semibold">{brl(p.preco_cents)}</span>
+                      <span className="text-xs text-muted-foreground ml-1">/ mês</span>
+                    </div>
+                    {resolvePlanPriceCents(p, "EUR", "month") !== null && (
+                      <div className="text-muted-foreground">
+                        <span className="text-lg font-semibold text-foreground">
+                          {formatPlanMoney(resolvePlanPriceCents(p, "EUR", "month")!, "EUR")}
+                        </span>
+                        <span className="text-xs ml-1">/ mês</span>
+                      </div>
+                    )}
+                  </div>
+                  {(resolvePlanPriceCents(p, "BRL", "year") !== null ||
+                    resolvePlanPriceCents(p, "EUR", "year") !== null) && (
+                    <p className="text-xs text-muted-foreground">
+                      Anual:{" "}
+                      {[
+                        resolvePlanPriceCents(p, "BRL", "year") !== null
+                          ? formatPlanMoney(resolvePlanPriceCents(p, "BRL", "year")!, "BRL")
+                          : null,
+                        resolvePlanPriceCents(p, "EUR", "year") !== null
+                          ? formatPlanMoney(resolvePlanPriceCents(p, "EUR", "year")!, "EUR")
+                          : null,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </p>
+                  )}
                 </div>
                 <p className="text-xs text-muted-foreground">
                   Trial {p.trial_days}d · {p.limite_profissionais} prof · {p.limite_usuarios} users ·

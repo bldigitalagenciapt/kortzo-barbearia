@@ -168,11 +168,35 @@ export const Route = createFileRoute("/api/public/billing/stripe-webhook")({
           return json(200, { ok: true, ignored: true });
         }
 
+        const rawCurrency = String(
+          metadata?.currency || obj?.currency || obj?.items?.data?.[0]?.price?.currency || "",
+        ).toUpperCase();
+        const billingCurrency = rawCurrency === "EUR" || rawCurrency === "BRL" ? rawCurrency : undefined;
+        const rawInterval =
+          metadata?.interval || obj?.items?.data?.[0]?.price?.recurring?.interval || undefined;
+        const billingInterval =
+          rawInterval === "year" || rawInterval === "month" ? rawInterval : undefined;
+        const rawAmount =
+          obj?.amount_total ??
+          obj?.amount_paid ??
+          obj?.items?.data?.[0]?.price?.unit_amount ??
+          undefined;
+        const amountCents =
+          typeof rawAmount === "number" && Number.isFinite(rawAmount) ? rawAmount : undefined;
+
+        const subMetadata: Record<string, unknown> = {
+          stripe_event_type: eventType,
+          stripe_event_id: event?.id,
+        };
+        if (billingCurrency) subMetadata.currency = billingCurrency;
+        if (billingInterval) subMetadata.interval = billingInterval;
+        if (amountCents !== undefined) subMetadata.amount_cents = amountCents;
+
         const subPayload: Record<string, unknown> = {
           company_id: companyId,
           status: mapped.sub,
           provider: "stripe",
-          metadata: { stripe_event_type: eventType, stripe_event_id: event?.id },
+          metadata: subMetadata,
         };
         if (externalSubscriptionId) subPayload.external_subscription_id = externalSubscriptionId;
         if (externalCustomerId) subPayload.external_customer_id = externalCustomerId;
