@@ -10,14 +10,14 @@ export function TrialBanner({ company }: { company: any }) {
     return (
       <Banner color="red" icon={<Ban className="w-4 h-4" />}>
         Conta suspensa por falta de pagamento. Acesso bloqueado.{" "}
-        <Link to="/app/configuracoes" className="underline font-semibold">Regularizar</Link>
+        <Link to="/app/checkout" className="underline font-semibold">Regularizar</Link>
       </Banner>
     );
   }
   if (status === "cancelado") {
     return (
       <Banner color="gray" icon={<Ban className="w-4 h-4" />}>
-        Conta cancelada. <Link to="/app/configuracoes" className="underline font-semibold">Reativar</Link>
+        Conta cancelada. <Link to="/app/checkout" className="underline font-semibold">Reativar</Link>
       </Banner>
     );
   }
@@ -25,7 +25,7 @@ export function TrialBanner({ company }: { company: any }) {
     return (
       <Banner color="orange" icon={<AlertCircle className="w-4 h-4" />}>
         Pagamento em atraso. Sua conta será suspensa em breve.{" "}
-        <Link to="/app/configuracoes" className="underline font-semibold">Cobrança</Link>
+        <Link to="/app/checkout" className="underline font-semibold">Cobrança</Link>
       </Banner>
     );
   }
@@ -35,7 +35,7 @@ export function TrialBanner({ company }: { company: any }) {
       return (
         <Banner color="red" icon={<AlertCircle className="w-4 h-4" />}>
           Seu período de teste expirou.{" "}
-          <Link to="/app/configuracoes" className="underline font-semibold">Escolher plano</Link>
+          <Link to="/app/checkout" className="underline font-semibold">Escolher plano</Link>
         </Banner>
       );
     }
@@ -43,13 +43,14 @@ export function TrialBanner({ company }: { company: any }) {
       return (
         <Banner color="amber" icon={<AlertTriangle className="w-4 h-4" />}>
           Atenção: seu trial acaba em <strong>{days === 0 ? "menos de 1 dia" : `${days} dia${days !== 1 ? "s" : ""}`}</strong>.{" "}
-          <Link to="/app/configuracoes" className="underline font-semibold">Assinar agora</Link>
+          <Link to="/app/checkout" className="underline font-semibold">Assinar agora</Link>
         </Banner>
       );
     }
     return (
       <Banner color="brand" icon={<Clock className="w-4 h-4" />}>
-        🎁 Período de teste — restam <strong>{days} dia{days !== 1 ? "s" : ""}</strong>.
+        🎁 Período de teste — restam <strong>{days} dia{days !== 1 ? "s" : ""}</strong>.{" "}
+        <Link to="/app/checkout" className="underline font-semibold">Assinar agora</Link>
       </Banner>
     );
   }

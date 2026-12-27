@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { isValidCPF, normalizePhone, onlyDigits } from "./auth-signup.server";
+import { isValidNIF, isValidTaxId, normalizePhone, onlyDigits } from "./auth-signup.server";
 
 const CheckEmailSchema = z.object({ email: z.string().trim().email().max(255) });
 
@@ -26,8 +26,8 @@ const SignupTrialSchema = z.object({
   email: z.string().trim().email().max(255),
   password: z.string().min(6).max(72),
   nome: z.string().trim().min(2).max(200),
-  cpf: z.string().min(11).max(20),
-  phone: z.string().min(10).max(20),
+  cpf: z.string().min(9).max(20),
+  phone: z.string().min(9).max(20),
   plan_slug: z.string().trim().max(80).optional(),
 });
 
@@ -48,8 +48,8 @@ export const signupTrial = createServerFn({ method: "POST" })
     const cpf = onlyDigits(data.cpf);
     const phone = normalizePhone(data.phone);
 
-    if (!isValidCPF(cpf)) throw new Error("CPF inválido.");
-    if (!phone) throw new Error("Telefone inválido. Use DDD + número.");
+    if (!isValidTaxId(cpf)) throw new Error("CPF (Brasil) ou NIF (Portugal) inválido.");
+    if (!phone) throw new Error("Telefone inválido. Informe um número válido de Brasil ou Portugal.");
 
     rateLimit(email);
     rateLimit(cpf);
@@ -102,6 +102,7 @@ export const signupTrial = createServerFn({ method: "POST" })
     const trialAte = new Date(Date.now() + trialDays * 24 * 60 * 60 * 1000)
       .toISOString()
       .slice(0, 10);
+    const isPt = isValidNIF(cpf);
     const { data: company, error: companyErr } = await supabaseAdmin
       .from("company")
       .insert({
@@ -109,7 +110,9 @@ export const signupTrial = createServerFn({ method: "POST" })
         nome_fantasia: data.nome,
         email_contato: email,
         telefone_comercial: phone,
-        cpf_responsavel: cpf,
+        cpf_responsavel: isPt ? null : cpf,
+        nif: isPt ? cpf : null,
+        currency: isPt ? "EUR" : "BRL",
         status_cobranca: "trial" as any,
         trial_ate: trialAte,
         selected_plan_slug: data.plan_slug ?? null,
