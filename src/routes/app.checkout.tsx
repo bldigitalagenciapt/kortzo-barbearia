@@ -19,7 +19,11 @@ import {
   type BillingCurrency,
   type BillingInterval,
 } from "@/lib/billing/plan-pricing";
-import { createStripeCheckoutSession, createStripePortalSession } from "@/lib/stripe.functions";
+import {
+  createStripeCheckoutSession,
+  createStripePortalSession,
+  getBillingRegion,
+} from "@/lib/stripe.functions";
 
 export const Route = createFileRoute("/app/checkout")({ component: CheckoutPage });
 
@@ -44,6 +48,7 @@ function CheckoutPage() {
   const { data: company } = useCurrentCompany();
   const startStripeCheckout = useServerFn(createStripeCheckoutSession);
   const openStripePortalFn = useServerFn(createStripePortalSession);
+  const fetchRegion = useServerFn(getBillingRegion);
 
   const [currency, setCurrency] = useState<BillingCurrency>("BRL");
   const [billingCycle, setBillingCycle] = useState<BillingInterval>("month");
@@ -52,7 +57,16 @@ function CheckoutPage() {
 
   useEffect(() => {
     setCurrency(detectDefaultBillingCurrency(company?.currency));
-  }, [company?.currency]);
+    fetchRegion()
+      .then((res) => {
+        if (company?.currency === "EUR") {
+          setCurrency("EUR");
+        } else if (res?.country) {
+          setCurrency(res.currency);
+        }
+      })
+      .catch(() => {});
+  }, [company?.currency, fetchRegion]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -117,7 +131,6 @@ function CheckoutPage() {
           data: {
             planId: p.id,
             companyId: company.id,
-            currency,
             interval: billingCycle,
           },
         });
@@ -160,11 +173,6 @@ function CheckoutPage() {
     subscription?.provider === "stripe" &&
     Boolean(subscription?.external_customer_id?.startsWith("cus_"));
 
-  const hasEur = plans.some(
-    (p) =>
-      resolvePlanPriceCents(p, "EUR", "month") !== null ||
-      resolvePlanStripePriceId(p.provider_price_ids, "EUR", "month") !== null,
-  );
   const hasYearly = plans.some(
     (p) =>
       resolvePlanPriceCents(p, currency, "year") !== null ||
@@ -197,61 +205,32 @@ function CheckoutPage() {
         )}
       </div>
 
-      {(hasEur || hasYearly) && (
+      {hasYearly && (
         <div className="flex flex-wrap items-center gap-3">
-          {hasEur && (
-            <div className="inline-flex rounded-lg border bg-card p-1 text-xs font-medium">
-              <button
-                type="button"
-                onClick={() => setCurrency("BRL")}
-                className={`rounded-md px-3 py-1.5 transition ${
-                  currency === "BRL"
-                    ? "bg-primary text-primary-foreground"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                Brasil (R$)
-              </button>
-              <button
-                type="button"
-                onClick={() => setCurrency("EUR")}
-                className={`rounded-md px-3 py-1.5 transition ${
-                  currency === "EUR"
-                    ? "bg-primary text-primary-foreground"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                Portugal (€)
-              </button>
-            </div>
-          )}
-
-          {hasYearly && (
-            <div className="inline-flex rounded-lg border bg-card p-1 text-xs font-medium">
-              <button
-                type="button"
-                onClick={() => setBillingCycle("month")}
-                className={`rounded-md px-3 py-1.5 transition ${
-                  billingCycle === "month"
-                    ? "bg-primary text-primary-foreground"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                Mensal
-              </button>
-              <button
-                type="button"
-                onClick={() => setBillingCycle("year")}
-                className={`rounded-md px-3 py-1.5 transition ${
-                  billingCycle === "year"
-                    ? "bg-primary text-primary-foreground"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                Anual
-              </button>
-            </div>
-          )}
+          <div className="inline-flex rounded-lg border bg-card p-1 text-xs font-medium">
+            <button
+              type="button"
+              onClick={() => setBillingCycle("month")}
+              className={`rounded-md px-3 py-1.5 transition ${
+                billingCycle === "month"
+                  ? "bg-primary text-primary-foreground"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              Mensal
+            </button>
+            <button
+              type="button"
+              onClick={() => setBillingCycle("year")}
+              className={`rounded-md px-3 py-1.5 transition ${
+                billingCycle === "year"
+                  ? "bg-primary text-primary-foreground"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              Anual
+            </button>
+          </div>
         </div>
       )}
 

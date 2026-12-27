@@ -2,6 +2,15 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
+export const getBillingRegion = createServerFn({ method: "GET" }).handler(async () => {
+  const [{ getRequest }, { resolveCurrencyFromRequest }] = await Promise.all([
+    import("@tanstack/react-start/server"),
+    import("@/lib/billing/region.server"),
+  ]);
+  const request = getRequest();
+  return resolveCurrencyFromRequest(request);
+});
+
 export const createStripeCheckoutSession = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) =>
@@ -9,18 +18,24 @@ export const createStripeCheckoutSession = createServerFn({ method: "POST" })
       .object({
         planId: z.string().uuid(),
         companyId: z.string().uuid(),
-        currency: z.enum(["BRL", "EUR"]),
         interval: z.enum(["month", "year"]),
       })
       .parse(input),
   )
   .handler(async ({ data, context }) => {
-    const [{ supabaseAdmin }, { getPublicAppUrl }, { resolveStripePriceId, stripeRequest }] =
-      await Promise.all([
-        import("@/integrations/supabase/client.server"),
-        import("@/lib/public-app-url.server"),
-        import("@/lib/billing/stripe.server"),
-      ]);
+    const [
+      { getRequest },
+      { supabaseAdmin },
+      { getPublicAppUrl },
+      { resolveStripePriceId, stripeRequest },
+      { resolveCurrencyFromRequest },
+    ] = await Promise.all([
+      import("@tanstack/react-start/server"),
+      import("@/integrations/supabase/client.server"),
+      import("@/lib/public-app-url.server"),
+      import("@/lib/billing/stripe.server"),
+      import("@/lib/billing/region.server"),
+    ]);
 
     const { data: hasAccess } = await context.supabase.rpc("has_company_access", {
       _company_id: data.companyId,
@@ -39,7 +54,7 @@ export const createStripeCheckoutSession = createServerFn({ method: "POST" })
           .maybeSingle(),
         supabaseAdmin
           .from("company")
-          .select("id, name, email_contato")
+          .select("id, name, email_contato, currency")
           .eq("id", data.companyId)
           .maybeSingle(),
         supabaseAdmin
@@ -54,10 +69,11 @@ export const createStripeCheckoutSession = createServerFn({ method: "POST" })
       throw new Error("Plano não encontrado ou inativo.");
     }
 
-    const priceId = resolveStripePriceId(plan.provider_price_ids, data.currency, data.interval);
+    const { currency } = resolveCurrencyFromRequest(getRequest(), company?.currency);
+    const priceId = resolveStripePriceId(plan.provider_price_ids, currency, data.interval);
     if (!priceId) {
       throw new Error(
-        `Preço Stripe não configurado para ${plan.nome} (${data.currency} / ${
+        `Preço Stripe não configurado para ${plan.nome} (${currency} / ${
           data.interval === "year" ? "anual" : "mensal"
         }).`,
       );
@@ -81,7 +97,7 @@ export const createStripeCheckoutSession = createServerFn({ method: "POST" })
       "metadata[company_id]": data.companyId,
       "metadata[plan_id]": plan.id,
       "metadata[plan_slug]": plan.slug,
-      "metadata[currency]": data.currency,
+      "metadata[currency]": currency,
       "metadata[interval]": data.interval,
       "subscription_data[metadata][company_id]": data.companyId,
       "subscription_data[metadata][plan_id]": plan.id,

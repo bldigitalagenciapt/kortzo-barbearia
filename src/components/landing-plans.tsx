@@ -1,8 +1,10 @@
 import { Link } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useState } from "react";
 import { ArrowRight, Check, ChevronRight, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
+import { getBillingRegion } from "@/lib/stripe.functions";
 import {
   detectDefaultBillingCurrency,
   formatPlanMoney,
@@ -108,12 +110,18 @@ function extractFeatures(raw: unknown): string[] {
 }
 
 export function LandingPlansSection() {
+  const fetchRegion = useServerFn(getBillingRegion);
   const [plans, setPlans] = useState<LandingPlanRow[]>(FALLBACK_PLANS);
   const [currency, setCurrency] = useState<BillingCurrency>("BRL");
   const [interval, setInterval] = useState<BillingInterval>("month");
 
   useEffect(() => {
     setCurrency(detectDefaultBillingCurrency());
+    fetchRegion()
+      .then((res) => {
+        if (res?.country) setCurrency(res.currency);
+      })
+      .catch(() => {});
     supabase
       .from("plan")
       .select("slug, nome, preco_cents, trial_days, destaque, descricao, features, ordem, provider_price_ids")
@@ -123,10 +131,9 @@ export function LandingPlansSection() {
         const active = (data as LandingPlanRow[] | null) ?? [];
         if (active.length > 0) setPlans(active);
       });
-  }, []);
+  }, [fetchRegion]);
 
   const hasYearlyPrices = plans.some((p) => resolvePlanPriceCents(p, currency, "year") !== null);
-  const hasEurPrices = plans.some((p) => resolvePlanPriceCents(p, "EUR", "month") !== null);
 
   const gridClass =
     plans.length === 2 ? "mx-auto mt-12 grid max-w-4xl gap-6 md:grid-cols-2" : "mx-auto mt-12 grid max-w-6xl gap-6 md:grid-cols-3";
@@ -145,61 +152,32 @@ export function LandingPlansSection() {
               para rodar ainda hoje.
             </p>
 
-            {(hasEurPrices || hasYearlyPrices) && (
+            {hasYearlyPrices && (
               <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
-                {hasEurPrices && (
-                  <div className="inline-flex rounded-xl border border-border bg-card p-1 text-xs font-semibold">
-                    <button
-                      type="button"
-                      onClick={() => setCurrency("BRL")}
-                      className={`rounded-lg px-3.5 py-2 transition ${
-                        currency === "BRL"
-                          ? "bg-brand text-brand-foreground shadow-sm"
-                          : "text-muted-foreground hover:text-foreground"
-                      }`}
-                    >
-                      Brasil (R$)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setCurrency("EUR")}
-                      className={`rounded-lg px-3.5 py-2 transition ${
-                        currency === "EUR"
-                          ? "bg-brand text-brand-foreground shadow-sm"
-                          : "text-muted-foreground hover:text-foreground"
-                      }`}
-                    >
-                      Portugal (€)
-                    </button>
-                  </div>
-                )}
-
-                {hasYearlyPrices && (
-                  <div className="inline-flex rounded-xl border border-border bg-card p-1 text-xs font-semibold">
-                    <button
-                      type="button"
-                      onClick={() => setInterval("month")}
-                      className={`rounded-lg px-3.5 py-2 transition ${
-                        interval === "month"
-                          ? "bg-sidebar-bg text-sidebar-bg-foreground shadow-sm"
-                          : "text-muted-foreground hover:text-foreground"
-                      }`}
-                    >
-                      Mensal
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setInterval("year")}
-                      className={`rounded-lg px-3.5 py-2 transition ${
-                        interval === "year"
-                          ? "bg-sidebar-bg text-sidebar-bg-foreground shadow-sm"
-                          : "text-muted-foreground hover:text-foreground"
-                      }`}
-                    >
-                      Anual
-                    </button>
-                  </div>
-                )}
+                <div className="inline-flex rounded-xl border border-border bg-card p-1 text-xs font-semibold">
+                  <button
+                    type="button"
+                    onClick={() => setInterval("month")}
+                    className={`rounded-lg px-3.5 py-2 transition ${
+                      interval === "month"
+                        ? "bg-sidebar-bg text-sidebar-bg-foreground shadow-sm"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    Mensal
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setInterval("year")}
+                    className={`rounded-lg px-3.5 py-2 transition ${
+                      interval === "year"
+                        ? "bg-sidebar-bg text-sidebar-bg-foreground shadow-sm"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    Anual
+                  </button>
+                </div>
               </div>
             )}
           </div>
