@@ -3,6 +3,13 @@ import { useEffect, useState } from "react";
 import { ArrowRight, Check, ChevronRight, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
+import {
+  detectDefaultBillingCurrency,
+  formatPlanMoney,
+  resolvePlanPriceCents,
+  type BillingCurrency,
+  type BillingInterval,
+} from "@/lib/billing/plan-pricing";
 
 export type LandingPlanRow = {
   slug: string;
@@ -13,6 +20,7 @@ export type LandingPlanRow = {
   descricao: string | null;
   features: unknown;
   ordem: number;
+  provider_price_ids?: unknown;
 };
 
 const FALLBACK_PLANS: LandingPlanRow[] = [
@@ -26,6 +34,11 @@ const FALLBACK_PLANS: LandingPlanRow[] = [
       "Tudo o que você precisa para organizar a agenda, os clientes e acompanhar os resultados da barbearia.",
     features: ["Agenda Online", "Gestão de Clientes", "Relatórios Básicos"],
     ordem: 1,
+    provider_price_ids: {
+      preco_brl_year_cents: 97000,
+      preco_eur_month_cents: 1990,
+      preco_eur_year_cents: 19900,
+    },
   },
   {
     slug: "pro-ia",
@@ -37,6 +50,11 @@ const FALLBACK_PLANS: LandingPlanRow[] = [
       "Agenda cheia no piloto automático com lembretes no WhatsApp e atendente com inteligência artificial 24h.",
     features: ["Tudo do Essencial", "Lembretes de WhatsApp", "Atendente com IA"],
     ordem: 2,
+    provider_price_ids: {
+      preco_brl_year_cents: 147000,
+      preco_eur_month_cents: 2990,
+      preco_eur_year_cents: 29900,
+    },
   },
 ];
 
@@ -91,11 +109,14 @@ function extractFeatures(raw: unknown): string[] {
 
 export function LandingPlansSection() {
   const [plans, setPlans] = useState<LandingPlanRow[]>(FALLBACK_PLANS);
+  const [currency, setCurrency] = useState<BillingCurrency>("BRL");
+  const [interval, setInterval] = useState<BillingInterval>("month");
 
   useEffect(() => {
+    setCurrency(detectDefaultBillingCurrency());
     supabase
       .from("plan")
-      .select("slug, nome, preco_cents, trial_days, destaque, descricao, features, ordem")
+      .select("slug, nome, preco_cents, trial_days, destaque, descricao, features, ordem, provider_price_ids")
       .eq("ativo", true)
       .order("ordem")
       .then(({ data }) => {
@@ -103,6 +124,9 @@ export function LandingPlansSection() {
         if (active.length > 0) setPlans(active);
       });
   }, []);
+
+  const hasYearlyPrices = plans.some((p) => resolvePlanPriceCents(p, currency, "year") !== null);
+  const hasEurPrices = plans.some((p) => resolvePlanPriceCents(p, "EUR", "month") !== null);
 
   const gridClass =
     plans.length === 2 ? "mx-auto mt-12 grid max-w-4xl gap-6 md:grid-cols-2" : "mx-auto mt-12 grid max-w-6xl gap-6 md:grid-cols-3";
@@ -120,6 +144,64 @@ export function LandingPlansSection() {
               Preços claros, sem fidelidade obrigatória e com tudo pronto para colocar sua agenda
               para rodar ainda hoje.
             </p>
+
+            {(hasEurPrices || hasYearlyPrices) && (
+              <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
+                {hasEurPrices && (
+                  <div className="inline-flex rounded-xl border border-border bg-card p-1 text-xs font-semibold">
+                    <button
+                      type="button"
+                      onClick={() => setCurrency("BRL")}
+                      className={`rounded-lg px-3.5 py-2 transition ${
+                        currency === "BRL"
+                          ? "bg-brand text-brand-foreground shadow-sm"
+                          : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      Brasil (R$)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCurrency("EUR")}
+                      className={`rounded-lg px-3.5 py-2 transition ${
+                        currency === "EUR"
+                          ? "bg-brand text-brand-foreground shadow-sm"
+                          : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      Portugal (€)
+                    </button>
+                  </div>
+                )}
+
+                {hasYearlyPrices && (
+                  <div className="inline-flex rounded-xl border border-border bg-card p-1 text-xs font-semibold">
+                    <button
+                      type="button"
+                      onClick={() => setInterval("month")}
+                      className={`rounded-lg px-3.5 py-2 transition ${
+                        interval === "month"
+                          ? "bg-sidebar-bg text-sidebar-bg-foreground shadow-sm"
+                          : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      Mensal
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setInterval("year")}
+                      className={`rounded-lg px-3.5 py-2 transition ${
+                        interval === "year"
+                          ? "bg-sidebar-bg text-sidebar-bg-foreground shadow-sm"
+                          : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      Anual
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           <div className={gridClass}>
@@ -163,14 +245,22 @@ export function LandingPlansSection() {
 
                   <div className="mt-7 flex items-baseline gap-1.5 tabular-nums">
                     <span className="text-4xl font-extrabold tracking-tight sm:text-5xl">
-                      {formatBrl(plan.preco_cents ?? 0)}
+                      {formatPlanMoney(
+                        resolvePlanPriceCents(plan, currency, interval) ??
+                          resolvePlanPriceCents(plan, currency, "month") ??
+                          plan.preco_cents ??
+                          0,
+                        currency,
+                      )}
                     </span>
                     <span
                       className={`text-sm font-medium ${
                         highlighted ? "text-sidebar-bg-foreground/65" : "text-muted-foreground"
                       }`}
                     >
-                      /mês
+                      {interval === "year" && resolvePlanPriceCents(plan, currency, "year") !== null
+                        ? "/ano"
+                        : "/mês"}
                     </span>
                   </div>
 

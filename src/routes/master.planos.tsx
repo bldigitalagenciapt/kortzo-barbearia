@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/select";
 import { toast } from "sonner";
 import { Plus, Pencil, Trash2, Star, AlertTriangle, Power } from "lucide-react";
+import { readPlanPriceMap, resolvePlanStripePriceId } from "@/lib/billing/plan-pricing";
 
 export const Route = createFileRoute("/master/planos")({ component: PlanosPage });
 
@@ -43,6 +44,7 @@ type Plan = {
   ativo: boolean | null;
   ordem: number | null;
   checkout_url: string | null;
+  provider_price_ids?: unknown;
 };
 
 type FormState = {
@@ -51,6 +53,13 @@ type FormState = {
   slug: string;
   descricao: string;
   preco_reais: string;
+  preco_brl_anual: string;
+  preco_eur_mensal: string;
+  preco_eur_anual: string;
+  stripe_brl_month: string;
+  stripe_brl_year: string;
+  stripe_eur_month: string;
+  stripe_eur_year: string;
   intervalo: string;
   trial_days: number;
   limite_profissionais: number;
@@ -65,11 +74,21 @@ type FormState = {
 };
 
 const empty: FormState = {
-  nome: "", slug: "", descricao: "", preco_reais: "0", intervalo: "month",
+  nome: "", slug: "", descricao: "", preco_reais: "0",
+  preco_brl_anual: "", preco_eur_mensal: "", preco_eur_anual: "",
+  stripe_brl_month: "", stripe_brl_year: "", stripe_eur_month: "", stripe_eur_year: "",
+  intervalo: "month",
   trial_days: 14, limite_profissionais: 3, limite_usuarios: 3,
   limite_clientes: 1000, limite_agendamentos_mes: 1000,
   features_text: "", checkout_url: "", destaque: false, ativo: true, ordem: 0,
 };
+
+function parseCents(raw: string): number | undefined {
+  const cleaned = raw.trim().replace(",", ".");
+  if (!cleaned) return undefined;
+  const n = parseFloat(cleaned);
+  return Number.isFinite(n) && n > 0 ? Math.round(n * 100) : undefined;
+}
 
 function brl(cents: number) {
   return (cents / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -100,6 +119,17 @@ function PlanosPage() {
         .map((f) => f.trim())
         .filter(Boolean);
       const preco_cents = Math.round(parseFloat(s.preco_reais.replace(",", ".") || "0") * 100);
+      const provider_price_ids: Record<string, string | number> = {};
+      const brlYear = parseCents(s.preco_brl_anual);
+      const eurMonth = parseCents(s.preco_eur_mensal);
+      const eurYear = parseCents(s.preco_eur_anual);
+      if (brlYear) provider_price_ids.preco_brl_year_cents = brlYear;
+      if (eurMonth) provider_price_ids.preco_eur_month_cents = eurMonth;
+      if (eurYear) provider_price_ids.preco_eur_year_cents = eurYear;
+      if (s.stripe_brl_month.trim()) provider_price_ids.stripe_brl_month = s.stripe_brl_month.trim();
+      if (s.stripe_brl_year.trim()) provider_price_ids.stripe_brl_year = s.stripe_brl_year.trim();
+      if (s.stripe_eur_month.trim()) provider_price_ids.stripe_eur_month = s.stripe_eur_month.trim();
+      if (s.stripe_eur_year.trim()) provider_price_ids.stripe_eur_year = s.stripe_eur_year.trim();
       const payload = {
         nome: s.nome,
         slug: s.slug,
@@ -113,6 +143,7 @@ function PlanosPage() {
         limite_agendamentos_mes: s.limite_agendamentos_mes,
         features,
         checkout_url: s.checkout_url || null,
+        provider_price_ids,
         destaque: s.destaque,
         ativo: s.ativo,
         ordem: s.ordem,
@@ -154,12 +185,20 @@ function PlanosPage() {
 
   const openNew = () => { setForm(empty); setOpen(true); };
   const openEdit = (p: Plan) => {
+    const pm = readPlanPriceMap(p.provider_price_ids);
     setForm({
       id: p.id,
       nome: p.nome,
       slug: p.slug,
       descricao: p.descricao ?? "",
       preco_reais: (p.preco_cents / 100).toFixed(2),
+      preco_brl_anual: pm.preco_brl_year_cents ? (pm.preco_brl_year_cents / 100).toFixed(2) : "",
+      preco_eur_mensal: pm.preco_eur_month_cents ? (pm.preco_eur_month_cents / 100).toFixed(2) : "",
+      preco_eur_anual: pm.preco_eur_year_cents ? (pm.preco_eur_year_cents / 100).toFixed(2) : "",
+      stripe_brl_month: pm.stripe_brl_month ?? "",
+      stripe_brl_year: pm.stripe_brl_year ?? "",
+      stripe_eur_month: pm.stripe_eur_month ?? "",
+      stripe_eur_year: pm.stripe_eur_year ?? "",
       intervalo: p.intervalo,
       trial_days: p.trial_days,
       limite_profissionais: p.limite_profissionais,
@@ -191,7 +230,11 @@ function PlanosPage() {
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
         {data.map((p) => {
-          const missingCheckout = !!p.ativo && !p.checkout_url;
+          const hasStripe = Boolean(
+            resolvePlanStripePriceId(p.provider_price_ids, "BRL", "month") ||
+              resolvePlanStripePriceId(p.provider_price_ids, "EUR", "month"),
+          );
+          const missingCheckout = !!p.ativo && !p.checkout_url && !hasStripe;
           return (
             <Card key={p.id} className={`relative ${p.destaque ? "ring-2 ring-amber-400" : ""} ${!p.ativo ? "opacity-60" : ""}`}>
               <CardHeader>
@@ -304,8 +347,73 @@ function PlanosPage() {
               <Label>Features (1 por linha)</Label>
               <Textarea rows={4} value={form.features_text} onChange={(e) => setForm({ ...form, features_text: e.target.value })} />
             </div>
+            <div className="col-span-2 rounded-lg border p-3 space-y-3 bg-muted/20">
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                Stripe (Brasil R$ e Portugal €)
+              </p>
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <Label>Preço Anual (R$)</Label>
+                  <Input
+                    value={form.preco_brl_anual}
+                    onChange={(e) => setForm({ ...form, preco_brl_anual: e.target.value })}
+                    placeholder="970.00"
+                  />
+                </div>
+                <div>
+                  <Label>Preço Mensal (€)</Label>
+                  <Input
+                    value={form.preco_eur_mensal}
+                    onChange={(e) => setForm({ ...form, preco_eur_mensal: e.target.value })}
+                    placeholder="19.90"
+                  />
+                </div>
+                <div>
+                  <Label>Preço Anual (€)</Label>
+                  <Input
+                    value={form.preco_eur_anual}
+                    onChange={(e) => setForm({ ...form, preco_eur_anual: e.target.value })}
+                    placeholder="199.00"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <Label>Stripe Price ID — BRL Mensal</Label>
+                  <Input
+                    value={form.stripe_brl_month}
+                    onChange={(e) => setForm({ ...form, stripe_brl_month: e.target.value })}
+                    placeholder="price_..."
+                  />
+                </div>
+                <div>
+                  <Label>Stripe Price ID — BRL Anual</Label>
+                  <Input
+                    value={form.stripe_brl_year}
+                    onChange={(e) => setForm({ ...form, stripe_brl_year: e.target.value })}
+                    placeholder="price_..."
+                  />
+                </div>
+                <div>
+                  <Label>Stripe Price ID — EUR Mensal</Label>
+                  <Input
+                    value={form.stripe_eur_month}
+                    onChange={(e) => setForm({ ...form, stripe_eur_month: e.target.value })}
+                    placeholder="price_..."
+                  />
+                </div>
+                <div>
+                  <Label>Stripe Price ID — EUR Anual</Label>
+                  <Input
+                    value={form.stripe_eur_year}
+                    onChange={(e) => setForm({ ...form, stripe_eur_year: e.target.value })}
+                    placeholder="price_..."
+                  />
+                </div>
+              </div>
+            </div>
             <div className="col-span-2">
-              <Label>URL de checkout (Kiwify / Cakto / Perfectpay / Hotmart / Kirvano)</Label>
+              <Label>URL de checkout externa (opcional — Kiwify / Cakto / Hotmart)</Label>
               <Input value={form.checkout_url} onChange={(e) => setForm({ ...form, checkout_url: e.target.value })} placeholder="https://..." />
             </div>
             <div className="flex items-center gap-2">

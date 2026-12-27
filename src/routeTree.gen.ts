@@ -61,6 +61,7 @@ import { Route as MasterListaBarbeariasRouteImport } from './routes/master.lista
 import { Route as MasterNovaBarbeariaRouteImport } from './routes/master.novaBarbearia'
 import { Route as MasterPainelRouteImport } from './routes/master.painel'
 import { Route as MasterPlanosRouteImport } from './routes/master.planos'
+import { Route as ApiPublicBillingStripeWebhookRouteImport } from './routes/api/public/billing/stripe-webhook'
 import { Route as ApiPublicBillingWebhookRouteImport } from './routes/api/public/billing/webhook'
 import { Route as ApiPublicWhatsappAppointmentCreatedRouteImport } from './routes/api/public/whatsapp/appointment-created'
 import { Route as ApiPublicWhatsappRemindersRouteImport } from './routes/api/public/whatsapp/reminders'
@@ -326,6 +327,12 @@ const MasterPlanosRoute = MasterPlanosRouteImport.update({
   path: '/planos',
   getParentRoute: () => MasterRoute,
 } as any)
+const ApiPublicBillingStripeWebhookRoute =
+  ApiPublicBillingStripeWebhookRouteImport.update({
+    id: '/api/public/billing/stripe-webhook',
+    path: '/api/public/billing/stripe-webhook',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicBillingWebhookRoute = ApiPublicBillingWebhookRouteImport.update({
   id: '/api/public/billing/webhook',
   path: '/api/public/billing/webhook',
@@ -403,6 +410,7 @@ export interface FileRoutesByFullPath {
   '/master/painel': typeof MasterPainelRoute
   '/master/planos': typeof MasterPlanosRoute
   '/master/': typeof MasterIndexRoute
+  '/api/public/billing/stripe-webhook': typeof ApiPublicBillingStripeWebhookRoute
   '/api/public/billing/webhook': typeof ApiPublicBillingWebhookRoute
   '/api/public/whatsapp/appointment-created': typeof ApiPublicWhatsappAppointmentCreatedRoute
   '/api/public/whatsapp/reminders': typeof ApiPublicWhatsappRemindersRoute
@@ -460,6 +468,7 @@ export interface FileRoutesByTo {
   '/master/painel': typeof MasterPainelRoute
   '/master/planos': typeof MasterPlanosRoute
   '/master': typeof MasterIndexRoute
+  '/api/public/billing/stripe-webhook': typeof ApiPublicBillingStripeWebhookRoute
   '/api/public/billing/webhook': typeof ApiPublicBillingWebhookRoute
   '/api/public/whatsapp/appointment-created': typeof ApiPublicWhatsappAppointmentCreatedRoute
   '/api/public/whatsapp/reminders': typeof ApiPublicWhatsappRemindersRoute
@@ -519,6 +528,7 @@ export interface FileRoutesById {
   '/master/painel': typeof MasterPainelRoute
   '/master/planos': typeof MasterPlanosRoute
   '/master/': typeof MasterIndexRoute
+  '/api/public/billing/stripe-webhook': typeof ApiPublicBillingStripeWebhookRoute
   '/api/public/billing/webhook': typeof ApiPublicBillingWebhookRoute
   '/api/public/whatsapp/appointment-created': typeof ApiPublicWhatsappAppointmentCreatedRoute
   '/api/public/whatsapp/reminders': typeof ApiPublicWhatsappRemindersRoute
@@ -579,6 +589,7 @@ export interface FileRouteTypes {
     | '/master/painel'
     | '/master/planos'
     | '/master/'
+    | '/api/public/billing/stripe-webhook'
     | '/api/public/billing/webhook'
     | '/api/public/whatsapp/appointment-created'
     | '/api/public/whatsapp/reminders'
@@ -636,6 +647,7 @@ export interface FileRouteTypes {
     | '/master/painel'
     | '/master/planos'
     | '/master'
+    | '/api/public/billing/stripe-webhook'
     | '/api/public/billing/webhook'
     | '/api/public/whatsapp/appointment-created'
     | '/api/public/whatsapp/reminders'
@@ -694,6 +706,7 @@ export interface FileRouteTypes {
     | '/master/painel'
     | '/master/planos'
     | '/master/'
+    | '/api/public/billing/stripe-webhook'
     | '/api/public/billing/webhook'
     | '/api/public/whatsapp/appointment-created'
     | '/api/public/whatsapp/reminders'
@@ -712,6 +725,7 @@ export interface RootRouteChildren {
   TrocarSenhaRoute: typeof TrocarSenhaRoute
   AgendarSlugRoute: typeof AgendarSlugRoute
   ConfirmarTokenRoute: typeof ConfirmarTokenRoute
+  ApiPublicBillingStripeWebhookRoute: typeof ApiPublicBillingStripeWebhookRoute
   ApiPublicBillingWebhookRoute: typeof ApiPublicBillingWebhookRoute
   ApiPublicWhatsappAppointmentCreatedRoute: typeof ApiPublicWhatsappAppointmentCreatedRoute
   ApiPublicWhatsappRemindersRoute: typeof ApiPublicWhatsappRemindersRoute
@@ -1084,6 +1098,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof MasterPlanosRouteImport
       parentRoute: typeof MasterRoute
     }
+    '/api/public/billing/stripe-webhook': {
+      id: '/api/public/billing/stripe-webhook'
+      path: '/api/public/billing/stripe-webhook'
+      fullPath: '/api/public/billing/stripe-webhook'
+      preLoaderRoute: typeof ApiPublicBillingStripeWebhookRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/billing/webhook': {
       id: '/api/public/billing/webhook'
       path: '/api/public/billing/webhook'
@@ -1234,6 +1255,7 @@ const rootRouteChildren: RootRouteChildren = {
   TrocarSenhaRoute: TrocarSenhaRoute,
   AgendarSlugRoute: AgendarSlugRoute,
   ConfirmarTokenRoute: ConfirmarTokenRoute,
+  ApiPublicBillingStripeWebhookRoute: ApiPublicBillingStripeWebhookRoute,
   ApiPublicBillingWebhookRoute: ApiPublicBillingWebhookRoute,
   ApiPublicWhatsappAppointmentCreatedRoute:
     ApiPublicWhatsappAppointmentCreatedRoute,
