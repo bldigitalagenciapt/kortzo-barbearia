@@ -34,6 +34,7 @@ import {
 import { Copy, Check, AlertTriangle, Search, Image as ImageIcon } from "lucide-react";
 import { toast } from "sonner";
 import { useOrigin } from "@/hooks/use-origin";
+import { formatPlanMoney, type BillingCurrency } from "@/lib/billing/plan-pricing";
 
 export const Route = createFileRoute("/master/novaBarbearia")({ component: NovaPage });
 
@@ -79,24 +80,46 @@ const DIAS: { key: string; label: string }[] = [
 
 const PLANOS = [
   {
-    id: "starter",
-    nome: "Starter",
-    preco: 49,
-    features: ["Agenda online", "Até 2 profissionais", "Suporte por email"],
+    id: "starter" as const,
+    nome: "Plano Essencial",
+    precoBrlMensal: 97,
+    precoBrlAnual: 970,
+    precoEurMensal: 19.9,
+    precoEurAnual: 199,
+    features: [
+      "Agenda Online 24h",
+      "Gestão de Clientes e Fidelidade",
+      "Comandas, Caixa e Comissões",
+      "Relatórios Financeiros",
+    ],
   },
   {
-    id: "pro",
-    nome: "Pro",
-    preco: 97,
-    features: ["Agenda + financeiro", "Profissionais ilimitados", "AI Growth básico"],
-  },
-  {
-    id: "premium",
-    nome: "Premium",
-    preco: 197,
-    features: ["Tudo do Pro", "Relatórios avançados", "AI Growth completo", "Suporte prioritário"],
+    id: "pro" as const,
+    nome: "Plano Pro + IA",
+    precoBrlMensal: 147,
+    precoBrlAnual: 1470,
+    precoEurMensal: 29.9,
+    precoEurAnual: 299,
+    features: [
+      "Tudo do Plano Essencial",
+      "Lembretes Automáticos no WhatsApp",
+      "Atendente com IA 24h no WhatsApp",
+      "Clube de Assinaturas e Estoque",
+    ],
   },
 ] as const;
+
+function getPlanPrice(
+  planoId: string,
+  currency: BillingCurrency,
+  ciclo: "mensal" | "anual",
+): number {
+  const p = PLANOS.find((item) => item.id === planoId) ?? PLANOS[0];
+  if (currency === "EUR") {
+    return ciclo === "anual" ? p.precoEurAnual : p.precoEurMensal;
+  }
+  return ciclo === "anual" ? p.precoBrlAnual : p.precoBrlMensal;
+}
 
 function todayPlus14(): string {
   const d = new Date();
@@ -146,8 +169,9 @@ function NovaPage() {
     primary_color: "#1B3A4B",
     business_hours: defaultHours(),
     plano: "starter" as "starter" | "pro" | "premium",
+    currency: "BRL" as BillingCurrency,
     ciclo: "mensal" as "mensal" | "anual",
-    valor_mensal: 49,
+    valor_mensal: 97,
     status_cobranca: "trial" as "trial" | "ativo" | "inadimplente" | "suspenso" | "cancelado",
     trial_ate: todayPlus14(),
     nome_admin: "",
@@ -168,11 +192,11 @@ function NovaPage() {
     }
   }, [form.name, form.nome_fantasia, slugTouched]);
 
-  // valor_mensal auto pelo plano (se ainda casa com algum preset)
+  // valor atualizado automaticamente pelo plano, moeda e ciclo (mensal/anual)
   useEffect(() => {
-    const p = PLANOS.find((p) => p.id === form.plano);
-    if (p) setForm((f) => ({ ...f, valor_mensal: p.preco }));
-  }, [form.plano]);
+    const nextPrice = getPlanPrice(form.plano, form.currency, form.ciclo);
+    setForm((f) => ({ ...f, valor_mensal: nextPrice }));
+  }, [form.plano, form.currency, form.ciclo]);
 
   const origin = useOrigin();
   const publicLink = useMemo(
@@ -592,32 +616,64 @@ function NovaPage() {
                   <span className="font-semibold">5. Plano e cobrança</span>
                 </AccordionTrigger>
                 <AccordionContent className="px-6 pb-6 space-y-4">
+                  <div className="flex flex-wrap items-center gap-3">
+                    <div className="inline-flex rounded-lg border bg-card p-1 text-xs font-medium">
+                      <button
+                        type="button"
+                        onClick={() => setForm((f) => ({ ...f, currency: "BRL" }))}
+                        className={`rounded-md px-3 py-1.5 transition ${
+                          form.currency === "BRL"
+                            ? "bg-[var(--brand)] text-white"
+                            : "text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        Brasil (R$)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setForm((f) => ({ ...f, currency: "EUR" }))}
+                        className={`rounded-md px-3 py-1.5 transition ${
+                          form.currency === "EUR"
+                            ? "bg-[var(--brand)] text-white"
+                            : "text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        Portugal (€)
+                      </button>
+                    </div>
+                  </div>
+
                   <RadioGroup
                     value={form.plano}
                     onValueChange={(v) => setForm({ ...form, plano: v as any })}
-                    className="grid grid-cols-3 gap-3"
+                    className="grid grid-cols-1 md:grid-cols-2 gap-3"
                   >
-                    {PLANOS.map((p) => (
-                      <label
-                        key={p.id}
-                        htmlFor={`plano-${p.id}`}
-                        className={`cursor-pointer rounded-lg border p-4 transition ${form.plano === p.id ? "border-[var(--brand)] ring-2 ring-[var(--brand)]/30 bg-[var(--brand)]/5" : "hover:border-foreground/30"}`}
-                      >
-                        <div className="flex items-center justify-between mb-2">
-                          <span className="font-semibold">{p.nome}</span>
-                          <RadioGroupItem id={`plano-${p.id}`} value={p.id} />
-                        </div>
-                        <div className="text-2xl font-bold mb-2">
-                          R$ {p.preco}
-                          <span className="text-xs font-normal text-muted-foreground">/mês</span>
-                        </div>
-                        <ul className="text-xs text-muted-foreground space-y-1">
-                          {p.features.map((f) => (
-                            <li key={f}>• {f}</li>
-                          ))}
-                        </ul>
-                      </label>
-                    ))}
+                    {PLANOS.map((p) => {
+                      const price = getPlanPrice(p.id, form.currency, form.ciclo);
+                      return (
+                        <label
+                          key={p.id}
+                          htmlFor={`plano-${p.id}`}
+                          className={`cursor-pointer rounded-lg border p-4 transition ${form.plano === p.id ? "border-[var(--brand)] ring-2 ring-[var(--brand)]/30 bg-[var(--brand)]/5" : "hover:border-foreground/30"}`}
+                        >
+                          <div className="flex items-center justify-between mb-2">
+                            <span className="font-semibold">{p.nome}</span>
+                            <RadioGroupItem id={`plano-${p.id}`} value={p.id} />
+                          </div>
+                          <div className="text-2xl font-bold mb-2">
+                            {formatPlanMoney(Math.round(price * 100), form.currency)}
+                            <span className="text-xs font-normal text-muted-foreground ml-1">
+                              /{form.ciclo === "anual" ? "ano" : "mês"}
+                            </span>
+                          </div>
+                          <ul className="text-xs text-muted-foreground space-y-1">
+                            {p.features.map((f) => (
+                              <li key={f}>• {f}</li>
+                            ))}
+                          </ul>
+                        </label>
+                      );
+                    })}
                   </RadioGroup>
 
                   <div className="grid grid-cols-3 gap-3">
@@ -637,9 +693,13 @@ function NovaPage() {
                       </RadioGroup>
                     </div>
                     <div>
-                      <Label>Valor mensal (R$)</Label>
+                      <Label>
+                        {form.ciclo === "anual" ? "Valor anual" : "Valor mensal"} (
+                        {form.currency === "EUR" ? "€" : "R$"})
+                      </Label>
                       <Input
                         type="number"
+                        step="0.01"
                         value={form.valor_mensal}
                         onChange={(e) =>
                           setForm({ ...form, valor_mensal: parseFloat(e.target.value) || 0 })
