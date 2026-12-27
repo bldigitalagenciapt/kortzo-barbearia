@@ -1,4 +1,4 @@
-import kortzoLogo from "@/assets/kortzo-logo.png.asset.json";
+const KORTZO_LOGO_URL = "/favicon.png";
 
 type KortzoBrandProps = {
   tone?: "dark" | "light";
@@ -31,7 +31,7 @@ export function KortzoBrand({
   return (
     <div className={`flex items-center gap-3 min-w-0 ${className}`} aria-label="Kortzo">
       <img
-        src={kortzoLogo.url}
+        src={KORTZO_LOGO_URL}
         alt="Escudo Kortzo"
         className={`${ICON_SIZES[size]} shrink-0 object-cover ring-1 ${
           isDark ? "ring-brand-bronze/35" : "ring-border shadow-xs"
