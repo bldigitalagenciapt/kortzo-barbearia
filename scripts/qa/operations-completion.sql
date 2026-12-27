@@ -1,0 +1,81 @@
+CREATE OR REPLACE FUNCTION pg_temp.run_completion() RETURNS text LANGUAGE plpgsql AS $$
+<<test>>
+DECLARE u uuid:=gen_random_uuid(); c uuid:=gen_random_uuid(); p uuid:=gen_random_uuid(); svc uuid:=gen_random_uuid(); svc2 uuid:=gen_random_uuid(); customer uuid:=gen_random_uuid(); prod uuid:=gen_random_uuid(); plan uuid:=gen_random_uuid(); period uuid; sale_id uuid:=gen_random_uuid(); item_id uuid:=gen_random_uuid(); cash uuid:=gen_random_uuid(); req uuid:=gen_random_uuid(); a uuid; ids uuid[]; rpt jsonb; date date:=(now() AT TIME ZONE 'America/Sao_Paulo')::date; t timestamptz; stock integer; before_count integer; error_context text;
+BEGIN
+ INSERT INTO auth.users(id,email) VALUES(u,'qa-completion-'||u||'@example.invalid');INSERT INTO public.user_roles(user_id,role) VALUES(u,'super_admin');PERFORM set_config('request.jwt.claim.sub',u::text,true);
+ INSERT INTO public.company(id,name,slug,status_cobranca,created_by,automatic_reminders,business_hours) VALUES(c,'QA completion','qa-complete-'||c,'ativo',u,true,'{"dom":{"open":true,"from":"09:00","to":"19:00"},"seg":{"open":true,"from":"09:00","to":"19:00"},"ter":{"open":true,"from":"09:00","to":"19:00"},"qua":{"open":true,"from":"09:00","to":"19:00"},"qui":{"open":true,"from":"09:00","to":"19:00"},"sex":{"open":true,"from":"09:00","to":"19:00"},"sab":{"open":true,"from":"09:00","to":"19:00"}}');
+ INSERT INTO public.professional(id,company_id,name,comissao_percentual) VALUES(p,c,'QA barber',25);
+ INSERT INTO public.service(id,company_id,name,price,duration_minutes) VALUES(svc,c,'Cut',50,30),(svc2,c,'Beard',30,20);
+ INSERT INTO public.professional_service(professional_id,service_id) VALUES(p,svc),(p,svc2);
+ INSERT INTO public.customer(id,company_id,name,phone) VALUES(customer,c,'QA client','11999998888');
+ INSERT INTO public.product(id,company_id,nome,preco_cents,estoque) VALUES(prod,c,'Pomade',1000,5);
+ INSERT INTO public.cash_session(id,company_id,opening_amount) VALUES(cash,c,100);
+ INSERT INTO public.club_plan(id,company_id,nome,preco_cents,service_quota,eligible_service_ids) VALUES(plan,c,'QA club',10000,1,ARRAY[svc]);
+ period:=public.renew_club_period(c,customer,plan,date,'pix',req);
+ ASSERT period=public.renew_club_period(c,customer,plan,date,'pix',req),'Club renewal idempotency';
+ ASSERT (SELECT count(*) FROM public.financial_entry WHERE company_id=c)=1,'Club must register one receipt';
+ BEGIN PERFORM public.renew_club_period(c,customer,plan,date,'pix',gen_random_uuid());RAISE EXCEPTION 'Overlap accepted' USING ERRCODE='XX000'; EXCEPTION WHEN SQLSTATE 'P0001' THEN NULL; END;
+ INSERT INTO public.sale(id,company_id,customer_id) VALUES(sale_id,c,customer);
+ INSERT INTO public.sale_item(id,sale_id,company_id,tipo,ref_id,descricao,preco_cents,quantidade,professional_id,club_period_id) VALUES(item_id,sale_id,c,'servico',svc,'Cut',5000,2,p,period);
+ BEGIN PERFORM public.close_sale_v2(sale_id,'[]',0);RAISE EXCEPTION 'Quota exceeded' USING ERRCODE='XX000'; EXCEPTION WHEN SQLSTATE 'P0001' THEN NULL; END;
+ ASSERT (SELECT count(*) FROM public.club_usage WHERE company_id=c)=0,'Quota rejection rolls back usage';
+ UPDATE public.sale_item SET quantidade=1 WHERE id=item_id;
+ INSERT INTO public.sale_item(sale_id,company_id,tipo,ref_id,descricao,preco_cents,quantidade) VALUES(sale_id,c,'produto',prod,'Pomade',1000,1);
+ BEGIN PERFORM public.close_sale_v2(sale_id,'[{"method":"pix","amount_cents":999}]',0);RAISE EXCEPTION 'Wrong payment sum accepted' USING ERRCODE='XX000'; EXCEPTION WHEN SQLSTATE 'P0001' THEN NULL; END;
+ PERFORM public.close_sale_v2(sale_id,'[{"method":"pix","amount_cents":500},{"method":"dinheiro","amount_cents":500}]',0);
+ PERFORM public.close_sale_v2(sale_id,'[{"method":"pix","amount_cents":500},{"method":"dinheiro","amount_cents":500}]',0);
+ ASSERT (SELECT total_cents FROM public.sale WHERE id=sale_id)=1000,'Club coverage';
+ ASSERT (SELECT count(*) FROM public.sale_payment sp WHERE sp.sale_id=test.sale_id)=2,'Payment idempotency';
+ ASSERT (SELECT sum(amount) FROM public.cash_movement WHERE company_id=c)=5,'Cash must contain only cash split';
+ ASSERT (SELECT estoque FROM public.product WHERE id=prod)=4,'Stock decrement';
+ ASSERT (SELECT sum(quantity) FROM public.club_usage WHERE period_id=period)=1,'Club consumption';
+ PERFORM set_config('role','authenticated',true);
+ BEGIN UPDATE public.sale_item SET preco_cents=1 WHERE id=item_id;RAISE EXCEPTION 'Closed item mutable' USING ERRCODE='XX000';EXCEPTION WHEN SQLSTATE 'P0001' THEN NULL;END;
+ PERFORM set_config('role','none',true);
+ PERFORM public.pay_commission_balance(c,p,'pix');
+ BEGIN PERFORM public.pay_commission_balance(c,p,'pix');RAISE EXCEPTION 'Duplicate commission paid' USING ERRCODE='XX000';EXCEPTION WHEN SQLSTATE 'P0001' THEN NULL;END;
+ PERFORM public.refund_sale(sale_id,'QA duplicated payment',true);
+ PERFORM public.refund_sale(sale_id,'QA repeated refund',true);
+ ASSERT (SELECT estoque FROM public.product WHERE id=prod)=5,'Stock refund once';
+ ASSERT (SELECT sum(quantity) FROM public.club_usage WHERE period_id=period)=0,'Club refund restores quota';
+ ASSERT (SELECT sum(CASE WHEN movement_type='entrada' THEN amount ELSE -amount END) FROM public.cash_movement WHERE company_id=c)=0,'Cash reversal';
+ ASSERT (SELECT count(*) FROM public.financial_entry WHERE category='sale_refund:'||sale_id)=1,'Refund idempotency';
+ ASSERT (SELECT sum(amount_cents) FROM public.commission_adjustment WHERE company_id=c)=-1250,'Commission reversal';
+ rpt:=public.operational_report(c,date,date);
+ ASSERT (rpt->>'totalRevenue30')::numeric=0,'Net sales include refund';
+ ASSERT (rpt->>'refundTotal')::numeric=10,'Refund report';
+ ASSERT (rpt->'commissions'->0->>'balance')::numeric=-12.5,'Paid commission becomes compensation balance';
+ INSERT INTO public.appointment(company_id,professional_id,service_id,customer_name,scheduled_at,source,status) VALUES
+ (c,p,svc,'QA no show',((date-1)+time '10:00') AT TIME ZONE 'America/Sao_Paulo','interno','nao_compareceu'),
+ (c,p,svc,'QA cancelled',((date-1)+time '11:00') AT TIME ZONE 'America/Sao_Paulo','interno','cancelado'),
+ (c,p,svc,'QA attended',((date-1)+time '12:00') AT TIME ZONE 'America/Sao_Paulo','interno','concluido');
+ rpt:=public.operational_report(c,date-1,date);
+ ASSERT (rpt->>'totalNoShow')::int=1 AND (rpt->>'totalAttended')::int=1 AND (rpt->>'noShowRate')::numeric=0.5,'Report separates cancellation from no show';
+ t:=((date+2)+time '15:00') AT TIME ZONE 'America/Sao_Paulo';
+ a:=public.create_public_booking_bundle(c,p,ARRAY[svc,svc2],'QA bundle','11999994444',NULL,t);
+ ASSERT (SELECT duration_minutes FROM public.appointment WHERE id=a)=50,'Bundle duration';
+ ASSERT (SELECT price FROM public.appointment WHERE id=a)=80,'Bundle price';
+ ASSERT EXISTS(SELECT 1 FROM public.get_busy_slots(c,p,date+2) WHERE starts_at=t AND ends_at=t+interval '50 minutes'),'Busy uses bundle duration';
+ BEGIN PERFORM public.create_public_appointment(c,p,svc,'QA conflict','11999994445',NULL,t+interval '40 minutes');RAISE EXCEPTION 'Bundle overlap accepted' USING ERRCODE='XX000';EXCEPTION WHEN SQLSTATE 'P0001' THEN NULL;END;
+ BEGIN PERFORM public.create_public_booking_bundle(c,p,ARRAY[svc,svc2],'QA end day','11999994446',NULL,((date+2)+time '18:30') AT TIME ZONE 'America/Sao_Paulo');RAISE EXCEPTION 'Bundle after closing accepted' USING ERRCODE='XX000';EXCEPTION WHEN SQLSTATE 'P0001' THEN NULL;END;
+ ids:=public.create_internal_booking_series(c,customer,p,ARRAY[svc,svc2],NULL,NULL,NULL,t+interval '1 hour',NULL,3,1);
+ ASSERT cardinality(ids)=3,'Recurring count';
+ ASSERT (SELECT count(DISTINCT series_id) FROM public.appointment WHERE id=ANY(ids))=1,'Recurring grouping';
+ SELECT count(*) INTO before_count FROM public.appointment WHERE company_id=c;
+ BEGIN PERFORM public.create_internal_booking_series(c,customer,p,ARRAY[svc],NULL,NULL,NULL,t+interval '1 hour'-interval '7 days',NULL,3,1);RAISE EXCEPTION 'Recurring conflict accepted' USING ERRCODE='XX000';EXCEPTION WHEN SQLSTATE 'P0001' THEN NULL;END;
+ ASSERT (SELECT count(*) FROM public.appointment WHERE company_id=c)=before_count,'Recurring rollback';
+ -- A due reminder can be enqueued and claimed without contacting a provider.
+ a:=public.create_internal_appointment(c,customer,p,svc,NULL,NULL,NULL,now()+interval '2 hours'-interval '1 minute',NULL);
+ PERFORM public.enqueue_appointment_reminders();PERFORM public.enqueue_appointment_reminders();
+ ASSERT (SELECT count(*) FROM public.appointment_reminder_job WHERE appointment_id=a AND event_key='reminder_2h')=1,'Reminder deduplication';
+ PERFORM public.claim_manual_reminder(a,'reminder_2h',(SELECT scheduled_at FROM public.appointment WHERE id=a));
+ BEGIN PERFORM public.claim_manual_reminder(a,'reminder_2h',(SELECT scheduled_at FROM public.appointment WHERE id=a));RAISE EXCEPTION 'Concurrent reminder dispatch accepted' USING ERRCODE='XX000';EXCEPTION WHEN SQLSTATE 'P0001' THEN NULL;END;
+ UPDATE public.appointment_reminder_job SET status='queued' WHERE appointment_id=a;
+ UPDATE public.appointment SET status='cancelado' WHERE id=a;
+ PERFORM public.enqueue_appointment_reminders();
+ ASSERT (SELECT status FROM public.appointment_reminder_job WHERE appointment_id=a AND event_key='reminder_2h')='skipped','Canceled reminder suppression';
+ IF has_function_privilege('authenticated','public.claim_appointment_reminders()','EXECUTE') OR has_table_privilege('authenticated','public.sale_payment','INSERT') THEN RAISE EXCEPTION 'Ledger/worker ACL failure';END IF;
+ RETURN 'PASS: split, exact sum, refund, stock, cash, commission, club quota/renewal/rollback, immutable closed sale, bundle duration/collision, recurring atomicity, reminder dedupe/cancel';
+EXCEPTION WHEN OTHERS THEN GET STACKED DIAGNOSTICS error_context=PG_EXCEPTION_CONTEXT; RETURN SQLSTATE||': '||SQLERRM||' / '||error_context;
+END $$;
+SELECT pg_temp.run_completion() AS result;

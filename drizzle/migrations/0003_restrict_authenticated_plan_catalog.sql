@@ -1,0 +1,1 @@
+ALTER POLICY plan_select_auth ON public.plan USING (ativo = true);

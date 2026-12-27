@@ -1,0 +1,34 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1796082929784,
+      "tag": "0000_company_operational_currency",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797555360011,
+      "tag": "0001_restrict_automation_health_read",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797975817422,
+      "tag": "0002_company_portugal_document_and_phone",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797978715209,
+      "tag": "0003_restrict_authenticated_plan_catalog",
+      "breakpoints": true
+    }
+  ]
+}
