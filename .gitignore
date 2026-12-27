@@ -19,6 +19,10 @@ dist-ssr
 # Vercel
 .vercel
 
+# Database backups / dumps
+*.backup
+*.dump
+
 # Wrangler / Cloudflare
 .wrangler/
 .dev.vars
