@@ -152,6 +152,7 @@ function Onboarding() {
     }
     setSaving(true);
     try {
+      const meta = (user.user_metadata ?? {}) as Record<string, any>;
       const slug = slugify(dados.slug || dados.nome_fantasia || dados.name);
       const payload = {
         name: dados.name,
@@ -161,7 +162,10 @@ function Onboarding() {
         slug,
         created_by: user.id,
         onboarding_step: 1,
-      };
+        ...(meta.terms_accepted_at ? { terms_accepted_at: meta.terms_accepted_at } : {}),
+        ...(meta.privacy_accepted_at ? { privacy_accepted_at: meta.privacy_accepted_at } : {}),
+        ...(meta.consent_version ? { consent_version: meta.consent_version } : {}),
+      } as any;
       let cid = companyId;
       if (cid) {
         const { error } = await supabase.from("company").update(payload).eq("id", cid);

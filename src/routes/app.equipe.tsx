@@ -96,7 +96,13 @@ function EquipePage() {
       } });
       setOpen(false);
       setForm({ email: "", nome: "", role: "barbeiro", password: "", generated: false });
-      setCreds({ email: res.email, password: res.password, generated: res.generated });
+      if ((res as any).existingAccount) {
+        toast.success(
+          "Membro vinculado! Este e-mail já possui conta na KORTZO — a senha atual dele foi mantida por segurança.",
+        );
+      } else {
+        setCreds({ email: res.email, password: res.password, generated: res.generated });
+      }
       qc.invalidateQueries({ queryKey: ["team", cid] });
     } catch (err: any) {
       toast.error(err.message ?? "Erro ao criar membro");

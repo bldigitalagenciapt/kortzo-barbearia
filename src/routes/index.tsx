@@ -373,6 +373,12 @@ function LandingPage() {
             <Link to="/entrar" className="hover:text-sidebar-bg-foreground">
               Entrar
             </Link>
+            <Link to="/termos" className="hover:text-sidebar-bg-foreground">
+              Termos
+            </Link>
+            <Link to="/privacidade" className="hover:text-sidebar-bg-foreground">
+              Privacidade
+            </Link>
             <span>© {new Date().getFullYear()} KORTZO</span>
           </div>
         </div>

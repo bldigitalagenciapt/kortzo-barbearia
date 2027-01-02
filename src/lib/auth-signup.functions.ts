@@ -29,6 +29,9 @@ const SignupTrialSchema = z.object({
   cpf: z.string().min(9).max(20),
   phone: z.string().min(9).max(20),
   plan_slug: z.string().trim().max(80).optional(),
+  terms_accepted: z
+    .boolean()
+    .refine((v) => v === true, "Aceite os Termos de Uso e a Política de Privacidade para continuar."),
 });
 
 // Rate limit simples em memória
@@ -61,7 +64,10 @@ export const signupTrial = createServerFn({ method: "POST" })
       "trial_identity_conflict" as any,
       { _email: email, _cpf: cpf, _phone: phone } as any,
     );
-    if (cErr) throw new Error(cErr.message);
+    if (cErr) {
+      console.error("[signupTrial] trial_identity_conflict error", cErr);
+      throw new Error("Não foi possível validar seus dados. Tente novamente.");
+    }
     if (conflict) {
       const map: Record<string, string> = {
         email: "Já existe uma conta com este email. Faça login.",
@@ -87,14 +93,25 @@ export const signupTrial = createServerFn({ method: "POST" })
       }
     }
 
+    const acceptedAt = new Date().toISOString();
     // 3) Cria usuário
     const { data: created, error: createErr } = await supabaseAdmin.auth.admin.createUser({
       email,
       password: data.password,
       email_confirm: true,
-      user_metadata: { nome: data.nome, cpf, phone },
+      user_metadata: {
+        nome: data.nome,
+        cpf,
+        phone,
+        terms_accepted_at: acceptedAt,
+        privacy_accepted_at: acceptedAt,
+        consent_version: "2026-01",
+      },
     });
-    if (createErr) throw new Error(createErr.message);
+    if (createErr) {
+      console.error("[signupTrial] createUser error", createErr);
+      throw new Error("Não foi possível criar sua conta. Tente novamente.");
+    }
     const userId = created.user?.id;
     if (!userId) throw new Error("Falha ao criar usuário.");
 
@@ -117,13 +134,17 @@ export const signupTrial = createServerFn({ method: "POST" })
         trial_ate: trialAte,
         selected_plan_slug: data.plan_slug ?? null,
         created_by: userId,
+        terms_accepted_at: acceptedAt,
+        privacy_accepted_at: acceptedAt,
+        consent_version: "2026-01",
       } as any)
       .select("id")
       .single();
     if (companyErr) {
       // rollback do user
       await supabaseAdmin.auth.admin.deleteUser(userId);
-      throw new Error(companyErr.message);
+      console.error("[signupTrial] company insert error", companyErr);
+      throw new Error("Não foi possível configurar sua barbearia. Tente novamente.");
     }
 
     // 5) Vincula owner
@@ -140,7 +161,8 @@ export const signupTrial = createServerFn({ method: "POST" })
     if (cuErr) {
       await supabaseAdmin.from("company").delete().eq("id", company.id);
       await supabaseAdmin.auth.admin.deleteUser(userId);
-      throw new Error(cuErr.message);
+      console.error("[signupTrial] company_user insert error", cuErr);
+      throw new Error("Não foi possível concluir o vínculo da conta. Tente novamente.");
     }
 
     // 6) Cria subscription trial (se houver plano)

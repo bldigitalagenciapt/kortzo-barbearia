@@ -36,6 +36,9 @@ const SignUpSchema = z.object({
   email: z.string().trim().email().max(255),
   password: z.string().min(6).max(72),
   nome: z.string().trim().max(200).optional().default(""),
+  terms_accepted: z
+    .boolean()
+    .refine((v) => v === true, "Você precisa aceitar os Termos de Uso e a Política de Privacidade."),
 });
 
 // Limite simples em memória: 5 tentativas / 10 min por email (anti-spam)
@@ -60,13 +63,22 @@ export const signUpInterno = createServerFn({ method: "POST" })
     const existing = await findUserByEmail(supabaseAdmin, email);
     if (existing) throw new Error("Já existe uma conta com este email. Entre com sua senha.");
 
+    const acceptedAt = new Date().toISOString();
     const { error } = await supabaseAdmin.auth.admin.createUser({
       email,
       password: data.password,
       email_confirm: true,
-      user_metadata: { nome: data.nome || "" },
+      user_metadata: {
+        nome: data.nome || "",
+        terms_accepted_at: acceptedAt,
+        privacy_accepted_at: acceptedAt,
+        consent_version: "2026-01",
+      },
     });
-    if (error) throw new Error(error.message);
+    if (error) {
+      console.error("[signUpInterno] createUser error", error);
+      throw new Error("Não foi possível criar sua conta. Tente novamente.");
+    }
     return { ok: true };
   });
 
@@ -163,7 +175,10 @@ export const resetAdminPassword = createServerFn({ method: "POST" })
   .inputValidator((input: unknown) => ResetAdminSchema.parse(input))
   .handler(async ({ data, context }) => {
     const { data: isAdmin, error: adminErr } = await context.supabase.rpc("is_super_admin");
-    if (adminErr) throw new Error(adminErr.message);
+    if (adminErr) {
+      console.error("[resetAdminPassword] admin check error", adminErr);
+      throw new Error("Não foi possível validar sua permissão.");
+    }
     if (!isAdmin) throw new Error("Apenas super admin pode resetar senhas.");
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -176,14 +191,20 @@ export const resetAdminPassword = createServerFn({ method: "POST" })
       .order("created_at", { ascending: true })
       .limit(1)
       .maybeSingle();
-    if (ownerErr) throw new Error(ownerErr.message);
+    if (ownerErr) {
+      console.error("[resetAdminPassword] owner lookup error", ownerErr);
+      throw new Error("Não foi possível localizar o proprietário desta barbearia.");
+    }
     if (!owner?.user_id) throw new Error("Owner não encontrado para esta barbearia.");
 
     const tempPassword = generateTempPassword();
     const { error: upErr } = await supabaseAdmin.auth.admin.updateUserById(owner.user_id, {
       password: tempPassword,
     });
-    if (upErr) throw new Error(upErr.message);
+    if (upErr) {
+      console.error("[resetAdminPassword] updateUserById error", upErr);
+      throw new Error("Não foi possível redefinir a senha. Tente novamente.");
+    }
 
     await supabaseAdmin
       .from("company_user")
@@ -228,12 +249,19 @@ export const createTeamMember = createServerFn({ method: "POST" })
     const wasGenerated = !data.password || data.password.length < 6 || data.generate_password === true;
 
     let userId = await findUserByEmail(supabaseAdmin, email);
+    let existingAccount = false;
     if (userId) {
-      const { error: upErr } = await supabaseAdmin.auth.admin.updateUserById(userId, {
-        password,
-        email_confirm: true,
-      });
-      if (upErr) throw new Error(upErr.message);
+      // SEGURANÇA: nunca sobrescrever a senha de uma conta já existente (previne Account Takeover cross-tenant).
+      const { data: targetSuperAdmin } = await supabaseAdmin
+        .from("user_roles")
+        .select("role")
+        .eq("user_id", userId)
+        .eq("role", "super_admin")
+        .maybeSingle();
+      if (targetSuperAdmin) {
+        throw new Error("Este e-mail não pode ser vinculado como membro de equipe.");
+      }
+      existingAccount = true;
     } else {
       const { data: created, error } = await supabaseAdmin.auth.admin.createUser({
         email,
@@ -241,7 +269,10 @@ export const createTeamMember = createServerFn({ method: "POST" })
         email_confirm: true,
         user_metadata: { nome: data.nome || "" },
       });
-      if (error) throw new Error(error.message);
+      if (error) {
+        console.error("[createTeamMember] createUser error", error);
+        throw new Error("Não foi possível criar o usuário da equipe.");
+      }
       userId = created.user?.id ?? null;
     }
     if (!userId) throw new Error("Falha ao provisionar usuário.");
@@ -263,10 +294,13 @@ export const createTeamMember = createServerFn({ method: "POST" })
           role: data.role as any,
           ativo: true,
           convite_aceito: true,
-          forcar_troca_senha: wasGenerated,
+          forcar_troca_senha: existingAccount ? false : wasGenerated,
         })
         .eq("id", existing.id);
-      if (error) throw new Error(error.message);
+      if (error) {
+        console.error("[createTeamMember] update company_user error", error);
+        throw new Error("Não foi possível atualizar o membro da equipe.");
+      }
     } else {
       const { error } = await supabaseAdmin.from("company_user").insert({
         company_id: data.company_id,
@@ -276,12 +310,20 @@ export const createTeamMember = createServerFn({ method: "POST" })
         role: data.role as any,
         ativo: true,
         convite_aceito: true,
-        forcar_troca_senha: wasGenerated,
+        forcar_troca_senha: existingAccount ? false : wasGenerated,
       } as any);
-      if (error) throw new Error(error.message);
+      if (error) {
+        console.error("[createTeamMember] insert company_user error", error);
+        throw new Error("Não foi possível adicionar o membro à equipe.");
+      }
     }
 
-    return { email, password, generated: wasGenerated };
+    return {
+      email,
+      password: existingAccount ? "" : password,
+      generated: existingAccount ? false : wasGenerated,
+      existingAccount,
+    };
   });
 
 const UpdateRoleSchema = z.object({
@@ -345,8 +387,33 @@ export const resetTeamMemberPassword = createServerFn({ method: "POST" })
       .eq("id", data.member_id)
       .eq("company_id", data.company_id)
       .maybeSingle();
-    if (error) throw new Error(error.message);
+    if (error) {
+      console.error("[resetTeamMemberPassword] lookup error", error);
+      throw new Error("Não foi possível localizar este membro.");
+    }
     if (!member?.user_id) throw new Error("Membro sem conta vinculada.");
+
+    // SEGURANÇA: impedir redefinição de senha de super_admin ou usuário vinculado a outra barbearia
+    const { data: isTargetSuper } = await supabaseAdmin
+      .from("user_roles")
+      .select("role")
+      .eq("user_id", member.user_id)
+      .eq("role", "super_admin")
+      .maybeSingle();
+    if (isTargetSuper) {
+      throw new Error("Não é permitido redefinir a senha deste usuário por aqui.");
+    }
+    const { data: otherCompanies } = await supabaseAdmin
+      .from("company_user")
+      .select("id")
+      .eq("user_id", member.user_id)
+      .neq("company_id", data.company_id)
+      .limit(1);
+    if (otherCompanies && otherCompanies.length > 0) {
+      throw new Error(
+        "Este usuário participa de outra barbearia. Peça que ele utilize 'Esqueci minha senha' na tela de login.",
+      );
+    }
 
     const password = data.password && data.password.length >= 6 ? data.password : generateTempPassword();
     const wasGenerated = !data.password || data.password.length < 6;
@@ -354,7 +421,10 @@ export const resetTeamMemberPassword = createServerFn({ method: "POST" })
     const { error: upErr } = await supabaseAdmin.auth.admin.updateUserById(member.user_id, {
       password,
     });
-    if (upErr) throw new Error(upErr.message);
+    if (upErr) {
+      console.error("[resetTeamMemberPassword] updateUserById error", upErr);
+      throw new Error("Não foi possível redefinir a senha. Tente novamente.");
+    }
 
     await supabaseAdmin
       .from("company_user")
@@ -380,6 +450,114 @@ export const removeTeamMember = createServerFn({ method: "POST" })
       .delete()
       .eq("id", data.member_id)
       .eq("company_id", data.company_id);
-    if (error) throw new Error(error.message);
+    if (error) {
+      console.error("[removeTeamMember] delete error", error);
+      throw new Error("Não foi possível remover o membro da equipe.");
+    }
+    return { ok: true };
+  });
+
+// ===== LGPD / RGPD: Self-service account deletion =====
+const DeleteAccountSchema = z.object({
+  confirmEmail: z.string().trim().email("Informe seu e-mail para confirmar."),
+});
+
+export const deleteMyAccount = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => DeleteAccountSchema.parse(input))
+  .handler(async ({ data, context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    const { data: userRes, error: userErr } = await supabaseAdmin.auth.admin.getUserById(
+      context.userId,
+    );
+    const currentEmail = userRes?.user?.email?.trim().toLowerCase();
+    if (userErr || !currentEmail) {
+      throw new Error("Não foi possível validar sua sessão. Entre novamente.");
+    }
+    if (data.confirmEmail.toLowerCase() !== currentEmail) {
+      throw new Error("O e-mail informado não confere com a sua conta.");
+    }
+
+    const { data: superRole } = await supabaseAdmin
+      .from("user_roles")
+      .select("role")
+      .eq("user_id", context.userId)
+      .eq("role", "super_admin")
+      .maybeSingle();
+    if (superRole) {
+      throw new Error("Contas de Super Admin não podem ser encerradas por este botão.");
+    }
+
+    // Buscar empresas onde o usuário é owner
+    const { data: memberships } = await supabaseAdmin
+      .from("company_user")
+      .select("company_id, role")
+      .eq("user_id", context.userId);
+
+    for (const m of memberships ?? []) {
+      if (m.role !== "owner") continue;
+
+      const { count: otherOwners } = await supabaseAdmin
+        .from("company_user")
+        .select("id", { count: "exact", head: true })
+        .eq("company_id", m.company_id)
+        .eq("role", "owner")
+        .eq("ativo", true)
+        .neq("user_id", context.userId);
+
+      if ((otherOwners ?? 0) === 0) {
+        // Cancelar assinatura Stripe ativa, se existir
+        const stripeKey = process.env["STRIPE_SECRET_KEY"];
+        if (stripeKey) {
+          const { data: sub } = await supabaseAdmin
+            .from("subscription")
+            .select("external_id")
+            .eq("company_id", m.company_id)
+            .order("created_at", { ascending: false })
+            .limit(1)
+            .maybeSingle();
+          const extId = (sub as any)?.external_id as string | null;
+          if (extId && extId.startsWith("sub_")) {
+            try {
+              await fetch(`https://api.stripe.com/v1/subscriptions/${encodeURIComponent(extId)}`, {
+                method: "DELETE",
+                headers: {
+                  Authorization: `Bearer ${stripeKey}`,
+                },
+              });
+            } catch (stripeErr) {
+              console.error("[deleteMyAccount] stripe cancel error", stripeErr);
+            }
+          }
+        }
+
+        // Anonimizar PII da empresa e encerrar acesso público
+        await supabaseAdmin
+          .from("company")
+          .update({
+            name: "Conta encerrada (LGPD)",
+            nome_fantasia: "Conta encerrada",
+            email_contato: null,
+            telefone_comercial: null,
+            cpf_responsavel: null,
+            cnpj: null,
+            nif: null,
+            whatsapp: null,
+            endereco: null,
+            slug: null,
+            status_cobranca: "cancelado" as any,
+          } as any)
+          .eq("id", m.company_id);
+      }
+    }
+
+    await supabaseAdmin.from("company_user").delete().eq("user_id", context.userId);
+    const { error: delErr } = await supabaseAdmin.auth.admin.deleteUser(context.userId);
+    if (delErr) {
+      console.error("[deleteMyAccount] deleteUser error", delErr);
+      throw new Error("Não foi possível encerrar sua conta agora. Tente novamente.");
+    }
+
     return { ok: true };
   });

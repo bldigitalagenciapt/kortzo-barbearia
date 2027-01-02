@@ -15,8 +15,10 @@ import { Route as DemoRouteImport } from './routes/demo'
 import { Route as EntrarRouteImport } from './routes/entrar'
 import { Route as EsqueciSenhaRouteImport } from './routes/esqueci-senha'
 import { Route as MasterRouteImport } from './routes/master'
+import { Route as PrivacidadeRouteImport } from './routes/privacidade'
 import { Route as ResetSenhaRouteImport } from './routes/reset-senha'
 import { Route as SuperadminRouteImport } from './routes/superadmin'
+import { Route as TermosRouteImport } from './routes/termos'
 import { Route as TrocarSenhaRouteImport } from './routes/trocar-senha'
 import { Route as AgendarSlugRouteImport } from './routes/agendar.$slug'
 import { Route as AppAgendaRouteImport } from './routes/app.agenda'
@@ -97,6 +99,11 @@ const MasterRoute = MasterRouteImport.update({
   path: '/master',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PrivacidadeRoute = PrivacidadeRouteImport.update({
+  id: '/privacidade',
+  path: '/privacidade',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ResetSenhaRoute = ResetSenhaRouteImport.update({
   id: '/reset-senha',
   path: '/reset-senha',
@@ -105,6 +112,11 @@ const ResetSenhaRoute = ResetSenhaRouteImport.update({
 const SuperadminRoute = SuperadminRouteImport.update({
   id: '/superadmin',
   path: '/superadmin',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TermosRoute = TermosRouteImport.update({
+  id: '/termos',
+  path: '/termos',
   getParentRoute: () => rootRouteImport,
 } as any)
 const TrocarSenhaRoute = TrocarSenhaRouteImport.update({
@@ -364,8 +376,10 @@ export interface FileRoutesByFullPath {
   '/entrar': typeof EntrarRoute
   '/esqueci-senha': typeof EsqueciSenhaRoute
   '/master': typeof MasterRouteWithChildren
+  '/privacidade': typeof PrivacidadeRoute
   '/reset-senha': typeof ResetSenhaRoute
   '/superadmin': typeof SuperadminRoute
+  '/termos': typeof TermosRoute
   '/trocar-senha': typeof TrocarSenhaRoute
   '/agendar/$slug': typeof AgendarSlugRoute
   '/app/agenda': typeof AppAgendaRoute
@@ -422,8 +436,10 @@ export interface FileRoutesByTo {
   '/demo': typeof DemoRouteWithChildren
   '/entrar': typeof EntrarRoute
   '/esqueci-senha': typeof EsqueciSenhaRoute
+  '/privacidade': typeof PrivacidadeRoute
   '/reset-senha': typeof ResetSenhaRoute
   '/superadmin': typeof SuperadminRoute
+  '/termos': typeof TermosRoute
   '/trocar-senha': typeof TrocarSenhaRoute
   '/agendar/$slug': typeof AgendarSlugRoute
   '/app/agenda': typeof AppAgendaRoute
@@ -482,8 +498,10 @@ export interface FileRoutesById {
   '/entrar': typeof EntrarRoute
   '/esqueci-senha': typeof EsqueciSenhaRoute
   '/master': typeof MasterRouteWithChildren
+  '/privacidade': typeof PrivacidadeRoute
   '/reset-senha': typeof ResetSenhaRoute
   '/superadmin': typeof SuperadminRoute
+  '/termos': typeof TermosRoute
   '/trocar-senha': typeof TrocarSenhaRoute
   '/agendar/$slug': typeof AgendarSlugRoute
   '/app/agenda': typeof AppAgendaRoute
@@ -543,8 +561,10 @@ export interface FileRouteTypes {
     | '/entrar'
     | '/esqueci-senha'
     | '/master'
+    | '/privacidade'
     | '/reset-senha'
     | '/superadmin'
+    | '/termos'
     | '/trocar-senha'
     | '/agendar/$slug'
     | '/app/agenda'
@@ -601,8 +621,10 @@ export interface FileRouteTypes {
     | '/demo'
     | '/entrar'
     | '/esqueci-senha'
+    | '/privacidade'
     | '/reset-senha'
     | '/superadmin'
+    | '/termos'
     | '/trocar-senha'
     | '/agendar/$slug'
     | '/app/agenda'
@@ -660,8 +682,10 @@ export interface FileRouteTypes {
     | '/entrar'
     | '/esqueci-senha'
     | '/master'
+    | '/privacidade'
     | '/reset-senha'
     | '/superadmin'
+    | '/termos'
     | '/trocar-senha'
     | '/agendar/$slug'
     | '/app/agenda'
@@ -720,8 +744,10 @@ export interface RootRouteChildren {
   EntrarRoute: typeof EntrarRoute
   EsqueciSenhaRoute: typeof EsqueciSenhaRoute
   MasterRoute: typeof MasterRouteWithChildren
+  PrivacidadeRoute: typeof PrivacidadeRoute
   ResetSenhaRoute: typeof ResetSenhaRoute
   SuperadminRoute: typeof SuperadminRoute
+  TermosRoute: typeof TermosRoute
   TrocarSenhaRoute: typeof TrocarSenhaRoute
   AgendarSlugRoute: typeof AgendarSlugRoute
   ConfirmarTokenRoute: typeof ConfirmarTokenRoute
@@ -776,6 +802,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof MasterRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/privacidade': {
+      id: '/privacidade'
+      path: '/privacidade'
+      fullPath: '/privacidade'
+      preLoaderRoute: typeof PrivacidadeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/reset-senha': {
       id: '/reset-senha'
       path: '/reset-senha'
@@ -788,6 +821,13 @@ declare module '@tanstack/react-router' {
       path: '/superadmin'
       fullPath: '/superadmin'
       preLoaderRoute: typeof SuperadminRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/termos': {
+      id: '/termos'
+      path: '/termos'
+      fullPath: '/termos'
+      preLoaderRoute: typeof TermosRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/trocar-senha': {
@@ -1250,8 +1290,10 @@ const rootRouteChildren: RootRouteChildren = {
   EntrarRoute: EntrarRoute,
   EsqueciSenhaRoute: EsqueciSenhaRoute,
   MasterRoute: MasterRouteWithChildren,
+  PrivacidadeRoute: PrivacidadeRoute,
   ResetSenhaRoute: ResetSenhaRoute,
   SuperadminRoute: SuperadminRoute,
+  TermosRoute: TermosRoute,
   TrocarSenhaRoute: TrocarSenhaRoute,
   AgendarSlugRoute: AgendarSlugRoute,
   ConfirmarTokenRoute: ConfirmarTokenRoute,

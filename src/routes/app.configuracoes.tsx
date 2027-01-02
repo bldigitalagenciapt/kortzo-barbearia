@@ -1,5 +1,7 @@
 import { companyRegion } from "@/lib/company-region";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
+import { deleteMyAccount } from "@/lib/users.functions";
 import { useState, useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -125,7 +127,39 @@ function ConfigPage() {
 }
 
 function ContaTab() {
-  const { user } = useAuth();
+  const { user, signOut } = useAuth();
+  const navigate = useNavigate();
+  const deleteAccountFn = useServerFn(deleteMyAccount);
+  const [confirmEmail, setConfirmEmail] = useState("");
+  const [deleting, setDeleting] = useState(false);
+
+  const handleDeleteAccount = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user?.email) return;
+    if (confirmEmail.trim().toLowerCase() !== user.email.toLowerCase()) {
+      toast.error("Digite exatamente o seu e-mail para confirmar.");
+      return;
+    }
+    if (
+      !confirm(
+        "Tem certeza? Sua conta será encerrada permanentemente, a assinatura será cancelada e os dados pessoais serão removidos/anonimizados.",
+      )
+    ) {
+      return;
+    }
+    setDeleting(true);
+    try {
+      await deleteAccountFn({ data: { confirmEmail: confirmEmail.trim() } });
+      toast.success("Sua conta foi encerrada com sucesso.");
+      await signOut();
+      navigate({ to: "/" });
+    } catch (err: any) {
+      toast.error(err?.message ?? "Não foi possível encerrar a conta.");
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   return (
     <div className="mt-4 space-y-4 max-w-2xl">
       <Card>
@@ -136,9 +170,59 @@ function ContaTab() {
             Esta é a senha de acesso ao painel. Quem esquece pode redefinir pelo link
             "Esqueci minha senha" na tela de entrada.
           </p>
+          <p className="text-xs text-muted-foreground pt-2">
+            Consulte nossos{" "}
+            <Link to="/termos" target="_blank" className="underline text-foreground">
+              Termos de Uso
+            </Link>{" "}
+            e{" "}
+            <Link to="/privacidade" target="_blank" className="underline text-foreground">
+              Política de Privacidade (LGPD/RGPD)
+            </Link>
+            .
+          </p>
         </CardContent>
       </Card>
       <ChangePasswordCard />
+      <Card className="border-destructive/40">
+        <CardHeader>
+          <CardTitle className="text-base text-destructive">
+            Encerrar conta e excluir dados (LGPD / RGPD)
+          </CardTitle>
+          <CardDescription>
+            Esta ação cancela eventual assinatura ativa na Stripe, anonimiza os dados pessoais da
+            barbearia (se você for o único proprietário) e exclui definitivamente seu acesso.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={handleDeleteAccount} className="space-y-3">
+            <div>
+              <Label htmlFor="delete-confirm-email">
+                Digite seu e-mail ({user?.email ?? ""}) para confirmar
+              </Label>
+              <Input
+                id="delete-confirm-email"
+                type="email"
+                value={confirmEmail}
+                onChange={(e) => setConfirmEmail(e.target.value)}
+                placeholder={user?.email ?? "seu@email.com"}
+                required
+              />
+            </div>
+            <Button
+              type="submit"
+              variant="destructive"
+              disabled={
+                deleting ||
+                !user?.email ||
+                confirmEmail.trim().toLowerCase() !== user.email.toLowerCase()
+              }
+            >
+              {deleting ? "Encerrando conta..." : "Encerrar minha conta permanentemente"}
+            </Button>
+          </form>
+        </CardContent>
+      </Card>
     </div>
   );
 }

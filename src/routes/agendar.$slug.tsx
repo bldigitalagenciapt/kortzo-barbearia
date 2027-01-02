@@ -1,5 +1,5 @@
 import { combineServices, professionalSupportsServices } from "@/lib/service-bundle";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -136,6 +136,7 @@ function AgendarPage() {
   const [nome, setNome] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
+  const [acceptedPrivacy, setAcceptedPrivacy] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [confirmed, setConfirmed] = useState<string | null>(null);
 
@@ -241,6 +242,10 @@ function AgendarPage() {
       toast.error("Informe um e-mail válido");
       return;
     }
+    if (!acceptedPrivacy) {
+      toast.error("Aceite a Política de Privacidade para concluir o agendamento.");
+      return;
+    }
     const currentSlots = generateBookingSlots({
       date,
       businessHours: resolveProfessionalBusinessHours(company.business_hours, pro.work_schedule),
@@ -295,6 +300,8 @@ function AgendarPage() {
           _customer_phone: phone,
           _customer_email: email.trim() || null,
           _scheduled_at: scheduledAt.toISOString(),
+          _privacy_accepted: true,
+          _consent_version: "2026-01",
         },
       );
       const appointmentId = typeof appointmentResult === "string" ? appointmentResult : null;
@@ -306,7 +313,8 @@ function AgendarPage() {
           toast.error(aErr.message || "Esse horário não está mais disponível");
           return;
         }
-        toast.error("Erro ao agendar: " + (aErr?.message ?? "resposta inválida"));
+        console.error("[agendar] rpc error", aErr);
+        toast.error("Não foi possível concluir o agendamento. Tente novamente em instantes.");
         return;
       }
 
@@ -709,13 +717,33 @@ function AgendarPage() {
                   placeholder="voce@email.com"
                 />
               </div>
+              <label className="flex items-start gap-2.5 text-xs text-muted-foreground cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={acceptedPrivacy}
+                  onChange={(e) => setAcceptedPrivacy(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 rounded border-input accent-[var(--brand)]"
+                  required
+                />
+                <span>
+                  Concordo com o uso dos meus dados para confirmação deste agendamento, conforme a{" "}
+                  <Link to="/privacidade" target="_blank" className="underline text-foreground font-medium">
+                    Política de Privacidade (LGPD/RGPD)
+                  </Link>{" "}
+                  e os{" "}
+                  <Link to="/termos" target="_blank" className="underline text-foreground font-medium">
+                    Termos de Uso
+                  </Link>
+                  .
+                </span>
+              </label>
               <div className="flex gap-2">
                 <Button variant="outline" onClick={() => setStep(4)} disabled={submitting}>
                   ← Voltar
                 </Button>
                 <Button
                   onClick={submit}
-                  disabled={submitting || !nome.trim() || !region.validPhone(phone)}
+                  disabled={submitting || !nome.trim() || !region.validPhone(phone) || !acceptedPrivacy}
                   className="flex-1 bg-[var(--brand)] hover:bg-[var(--brand)]/90 text-white"
                 >
                   {submitting ? "Confirmando..." : "Confirmar agendamento"}

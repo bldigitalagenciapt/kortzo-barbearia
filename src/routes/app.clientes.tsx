@@ -127,7 +127,25 @@ function ClientesPage() {
       qc.invalidateQueries({ queryKey: ["customers", cid] });
       toast.success("Removido");
     },
-    onError: (e: any) => toast.error(e.message),
+    onError: () =>
+      toast.error(
+        "Não foi possível excluir diretamente (o cliente possui histórico vinculado). Use a opção Anonimizar (LGPD).",
+      ),
+  });
+
+  const anonymize = useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await (supabase as any).rpc("anonymize_customer_lgpd", {
+        _customer_id: id,
+      });
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["customers", cid] });
+      toast.success("Dados pessoais do cliente anonimizados conforme LGPD/RGPD.");
+    },
+    onError: (e: any) =>
+      toast.error(e?.message ?? "Não foi possível anonimizar os dados do cliente."),
   });
 
   return (
@@ -265,6 +283,23 @@ function ClientesPage() {
                   }}
                 >
                   <Pencil className="w-4 h-4" />
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="text-xs text-amber-700 hover:text-amber-800 px-2"
+                  title="Anonimizar dados pessoais (LGPD / RGPD)"
+                  onClick={() => {
+                    if (
+                      confirm(
+                        "Anonimizar os dados pessoais deste cliente (LGPD/RGPD)? Nome, telefone, e-mail e observações serão apagados permanentemente, mantendo apenas o histórico financeiro sem identificação.",
+                      )
+                    ) {
+                      anonymize.mutate(r.id);
+                    }
+                  }}
+                >
+                  LGPD
                 </Button>
                 <Button
                   size="icon"

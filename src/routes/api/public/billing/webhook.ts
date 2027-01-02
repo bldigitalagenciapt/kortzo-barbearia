@@ -93,7 +93,7 @@ export const Route = createFileRoute("/api/public/billing/webhook")({
             error: err?.message ?? String(err),
             payload: body ?? {},
           });
-          return json(200, { ok: false, error: err?.message ?? "erro interno" });
+          return json(200, { ok: false, error: "erro interno" });
         }
       },
     },

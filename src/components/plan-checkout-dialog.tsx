@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -34,6 +34,7 @@ export function PlanCheckoutDialog({
   const [nome, setNome] = useState("");
   const [cpf, setCpf] = useState("");
   const [phone, setPhone] = useState("");
+  const [termsAccepted, setTermsAccepted] = useState(false);
 
   const reset = () => {
     setStep("email");
@@ -42,6 +43,7 @@ export function PlanCheckoutDialog({
     setNome("");
     setCpf("");
     setPhone("");
+    setTermsAccepted(false);
   };
 
   const handleClose = (v: boolean) => {
@@ -75,10 +77,14 @@ export function PlanCheckoutDialog({
 
   const handleSignup = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!termsAccepted) {
+      toast.error("Aceite os Termos de Uso e a Política de Privacidade para continuar.");
+      return;
+    }
     setLoading(true);
     try {
       await signupFn({
-        data: { email, password, nome, cpf, phone, plan_slug: plan?.slug },
+        data: { email, password, nome, cpf, phone, plan_slug: plan?.slug, terms_accepted: true },
       });
       const { error } = await supabase.auth.signInWithPassword({ email, password });
       if (error) throw error;
@@ -152,8 +158,8 @@ export function PlanCheckoutDialog({
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <Label htmlFor="ck-cpf">CPF</Label>
-                <Input id="ck-cpf" required value={cpf} placeholder="000.000.000-00"
+                <Label htmlFor="ck-cpf">CPF / NIF</Label>
+                <Input id="ck-cpf" required value={cpf} placeholder="000.000.000-00 ou NIF"
                   onChange={(e) => setCpf(e.target.value)} />
               </div>
               <div>
@@ -168,12 +174,32 @@ export function PlanCheckoutDialog({
                 value={password} onChange={(e) => setPassword(e.target.value)} />
               <p className="text-xs text-muted-foreground mt-1">Mínimo 6 caracteres.</p>
             </div>
-            <Button type="submit" className="w-full" disabled={loading}>
+            <label className="flex items-start gap-2 text-xs text-muted-foreground cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={termsAccepted}
+                onChange={(e) => setTermsAccepted(e.target.checked)}
+                className="mt-0.5 h-4 w-4 rounded border-input"
+                required
+              />
+              <span>
+                Li e aceito os{" "}
+                <Link to="/termos" target="_blank" className="underline text-foreground font-medium">
+                  Termos de Uso
+                </Link>{" "}
+                e a{" "}
+                <Link to="/privacidade" target="_blank" className="underline text-foreground font-medium">
+                  Política de Privacidade (LGPD/RGPD)
+                </Link>
+                .
+              </span>
+            </label>
+            <Button type="submit" className="w-full" disabled={loading || !termsAccepted}>
               {loading && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
               Criar conta e começar trial
             </Button>
             <p className="text-[11px] text-center text-muted-foreground">
-              Ao criar a conta você aceita os Termos. Sem cobrança automática no fim do trial.
+              Sem cobrança automática no fim do trial.
             </p>
           </form>
         )}
